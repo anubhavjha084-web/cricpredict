@@ -1,74 +1,256 @@
-# Crickcast & Cricpredict
+# Crickcast 🏏 — Cricket Match Outcome Predictor
 
-A comprehensive repository for Cricket Match Analytics & Predictions (`Crickcast`) along with Financial Option Pricing Simulations (`assignment_5`).
-
----
-
-## 📋 Project Overview
-
-This repository contains two core components:
-1. **Cricket Analytics & Prediction (`Crikcast.ipynb`)**: 
-   An in-depth analysis and modeling workspace utilizing rich datasets covering matches, batsmen, and bowler scorecards to extract insights and build predictive features for cricket matches.
-2. **Financial Options Pricing (`assignment_5`)**: 
-   A simulation engine utilizing the Euler-Maruyama method to model Geometric Brownian Motion (GBM) paths and price various financial derivatives (European, Asian, and Lookback options).
+> **A data science project predicting T20/ODI match results using leaked-free temporal validation, Optuna-tuned gradient boosting, and interpretable baselines.**
 
 ---
 
-## 📊 Datasets Included
+## Project Overview
 
-The project incorporates several detailed cricket datasets (in CSV format) to facilitate match analysis:
+Crickcast predicts which team wins a cricket match (team1 or team2) using pre-match scorecard features: team batting/bowling form, player-level strength, head-to-head records, toss outcome, and venue statistics. The dataset covers **~950 T20/ODI matches from 2021–2023**.
 
-*   **Match Level Scorecard (`664389efa0868_match_level_scorecard.csv`)**: Detailed attributes of cricket matches including dates, venues, teams, winner, toss details, and historical statistics.
-*   **Batsman Level Scorecard (`663e2b548c98c_batsman_level_scorecard.csv`)**: Performance metrics for individual batsmen (runs scored, balls faced, strike rates, boundaries, etc.).
-*   **Bowler Level Scorecard (`663e2b2c60743_bowler_level_scorecard.csv`)**: Bowling metrics (overs bowled, runs conceded, wickets taken, economy rates, etc.).
-*   **Train/Test Data with Sample Features**:
-    *   `663e2b6d54457_train_data_with_samplefeatures.csv`
-    *   `6644a1e287df6_test_data_with_samplefeatures.csv`
-*   **Additional Helpers**:
-    *   `File_1.csv`
-    *   `File2.csv`
+**Key contributions of this cleaned version:**
+- Fixed 6 feature-engineering bugs from the original `Crikcast.ipynb`
+- Zero data-leakage temporal validation (walk-forward `TimeSeriesSplit`)
+- Baselines + LR + XGBoost + LightGBM all tuned with Optuna on training data only
+- Calibration curves and Brier scores alongside raw accuracy
+- Reproducible `src/` module + `pytest` test suite
 
 ---
 
-## 🔍 Code Walkthrough
+## Bugs Fixed
 
-### 1. Cricket Analytics (`Crikcast.ipynb`)
-This Jupyter notebook performs exploratory data analysis (EDA), data cleaning, and feature engineering.
-*   **Libraries used**: `numpy`, `pandas`, `matplotlib`, `seaborn`, and `plotly` for interactive visualizations.
-*   **Key Operations**:
-    *   Loading match, batsman, and bowler scorecard data.
-    *   Visualizing relationships between team metrics (e.g., win percentages, average runs per venue, toss impact).
-    *   Building historical features to predict future match outcomes.
-
-### 2. Options Pricing Simulation (`assignment_5`)
-A Jupyter notebook focused on quantitative finance:
-*   **Simulation**: Uses Euler-Maruyama scheme to simulate **Geometric Brownian Motion (GBM)** paths.
-*   **Option Pricing Models implemented**:
-    *   **European Call Option**: Pricing based on discounted terminal values.
-    *   **Arithmetic Asian Call Option**: Pricing based on the arithmetic average of the path.
-    *   **Geometric Asian Call Option**: Pricing based on the geometric average of the path.
-    *   **Lookback Call Option (Floating Strike)**: Payoff based on terminal price minus the minimum price achieved during the path.
-*   **Visualization**: Plots simulated asset price trajectories.
+| # | Bug (original `Crikcast.ipynb`) | Fix |
+|---|---|---|
+| 1 | `teamAvgRunsLastn` — when queried team was `team2`, it read `inning1_runs` (team1's innings) | Derive `team1_bat_inning` from toss decision; pick correct inning per team |
+| 2 | `teamAvgStrikeRateLastn` — copied runs into a column called `strike_rate` (never computed balls) | Compute `(runs / balls) * 100` correctly |
+| 3 | `team_avg_wickets_last15` — called `avg_economy_last_n` for both teams | Calls `avg_wickets_last_n` for wickets, `avg_economy_last_n` for economy |
+| 4 | `won_last_game_at_ground` — ignored `ground_id`, effectively returned venue-agnostic result | Passes `ground_id` as argument; returns 0 for venues never visited |
+| 5 | Cell 144 indexing — mixed `.loc[271+i]` and `[i]` on the same submission DataFrame | Consistent `.iloc` indexing throughout |
+| 6 | XGBoost used `min_split_gain` (a LightGBM-only param) | Replaced with `gamma` (XGBoost equivalent) |
 
 ---
 
-## 🚀 Getting Started
+## Project Structure
 
-### Prerequisites
-Make sure you have Python installed, along with the required libraries:
-```bash
-pip install numpy pandas matplotlib seaborn plotly notebook
+```
+Crickcast-main/
+├── data/                              # Raw CSV files (not committed to git)
+│   ├── 663e2b2c60743_bowler_level_scorecard.csv
+│   ├── 663e2b548c98c_batsman_level_scorecard.csv
+│   ├── 663e2b6d54457_train_data_with_samplefeatures.csv
+│   ├── 664389efa0868_match_level_scorecard.csv
+│   └── 6644a1e287df6_test_data_with_samplefeatures.csv
+├── src/
+│   ├── __init__.py
+│   ├── features.py                    # Leak-free feature pipeline (HistoricalLookup)
+│   ├── modeling.py                    # Baselines, Optuna tuning, temporal CV, calibration
+│   ├── elo.py                         # Elo rating system (causal, K-tunable)
+│   ├── sql_features.py                # SQL window-function feature queries (SQLite)
+│   ├── dashboard.py                   # Streamlit dashboard (Phase 2)
+│   ├── gnn.py                         # PyTorch Geometric GCN player embeddings (Phase 3)
+│   ├── cnn_seq.py                     # 1D CNN over chronological match sequences (Phase 3)
+│   ├── stacking.py                    # 5-fold StackingClassifier ensemble (Phase 3)
+│   └── ablation.py                    # Incremental ablation study script (Phase 3)
+├── tests/
+│   ├── test_features.py               # 4 unit tests verifying bug fixes & zero leakage
+│   ├── test_elo.py                    # 3 Elo rating tests
+│   ├── test_sql_features.py           # 4 SQL feature tests
+│   ├── test_dashboard.py              # 3 dashboard import/smoke tests
+│   ├── test_gnn.py                    # 1 GNN embedding pipeline test
+│   ├── test_cnn_seq.py                # 1 1D CNN sequence & training test
+│   └── test_stacking.py               # 1 stacking ensemble test
+├── notebooks/
+│   ├── 01_feature_engineering_and_audit.ipynb
+│   ├── 02_baselines_and_phase1_modeling.ipynb
+│   ├── 03_eda.ipynb                   # Exploratory Data Analysis + Elo ratings
+│   ├── 04_shap_explainability.ipynb   # SHAP feature importance & dependence plots
+│   └── 05_sql_features.ipynb          # SQL window functions portfolio piece
+├── reports/                           # Auto-generated by src/modeling.py and notebooks
+│   ├── clean_train_features.csv       # Feature table (948 rows, 32 features)
+│   ├── phase1_results.csv             # Model comparison (accuracy, log loss, Brier, AUC)
+│   ├── best_params.json               # Optuna best hyperparameters
+│   ├── calibration_curves.png         # Calibration curves on 2023 holdout
+│   └── phase1_model_comparison.png    # Bar chart of all metrics
+├── Crikcast.ipynb                     # Original notebook (patched)
+├── requirements.txt
+└── README.md
 ```
 
-### Running the Notebooks
-Launch Jupyter Notebook to view and execute the analysis:
+---
+
+## Setup
+
+**Requirements:** Python 3.9+
+
 ```bash
-jupyter notebook
+# 1. Clone the repo and enter the directory
+git clone <your-repo-url>
+cd Crickcast-main
+
+# 2. Create and activate a virtual environment
+python -m venv .venv
+# Windows:
+.\.venv\Scripts\activate
+# macOS/Linux:
+source .venv/bin/activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
 ```
-*   Open `Crikcast.ipynb` for the cricket analysis.
-*   Open `assignment_5` for the options pricing simulator.
 
 ---
 
-## 🛠️ Git Configuration
-A `.gitignore` file is included in this repository to prevent tracking of unnecessary python cache files (`__pycache__`) and local Jupyter notebook checkpoints (`.ipynb_checkpoints`).
+## Running the Project
+
+### Run unit tests (verify bug fixes)
+```bash
+pytest tests/ -v
+```
+Expected: **17 passed** ✅ (features: 4, elo: 3, sql_features: 4, dashboard: 3, gnn: 1, cnn_seq: 1, stacking: 1)
+
+### Run the Phase 1 benchmark pipeline
+```bash
+python -m src.modeling
+```
+This builds the feature table from `data/`, tunes models with Optuna on 2022 data, evaluates on the 2023 held-out season, and writes all results to `reports/`.
+
+### Open the analysis notebooks
+```bash
+pip install jupyter
+jupyter lab notebooks/
+```
+- `01_feature_engineering_and_audit.ipynb` — feature table, bug-fix assertions, NaN audit, signal correlations
+- `02_baselines_and_phase1_modeling.ipynb` — full Phase 1 benchmark, calibration plots
+- `03_eda.ipynb` — EDA: toss impact, chase rates, feature correlations, Elo ratings
+- `04_shap_explainability.ipynb` — SHAP summary, bar, and dependence plots
+- `05_sql_features.ipynb` — SQL window-function portfolio (rolling stats, H2H, venue)
+
+### Run the Streamlit dashboard
+```bash
+streamlit run src/dashboard.py
+```
+Opens a browser with model comparison, Elo ratings, and EDA highlights.
+
+---
+
+## Validation Strategy
+
+| Step | Description |
+|---|---|
+| **Temporal split** | Train on 2022 (n=503), held-out test on 2023 (n=445). No `random_state` shuffling. |
+| **Walk-forward CV** | `TimeSeriesSplit(n_splits=5)` across all 948 matches — expanding window, no future leakage |
+| **Optuna tuning** | Tuned inside 2022 training data only, optimising log loss on a TimeSeriesSplit |
+| **Imputation** | `SimpleImputer(strategy='median')` fitted inside each training fold via `sklearn.Pipeline` |
+| **Target balance** | 50.3% / 49.7% — essentially balanced, no resampling needed |
+
+---
+
+## Features (32 total)
+
+| Category | Features |
+|---|---|
+| **Pre-match context** | `toss_winner`, `team1_chases` |
+| **Team batting form** | Avg runs last 5/15 (ratio), strike rate last 15 (ratio), count of 50+ and 30+ run innings |
+| **Team bowling form** | Avg economy last 5/15, avg wickets last 15 |
+| **Top-player strength** | Best batsman 1/2 runs (last 15), best bowler 1/2 wickets, run ratio, wicket ratio, top strike rates, top economy |
+| **Win % & head-to-head** | Win % last 1/5/15, team1 vs team2 head-to-head win % last 5/15, last-game win flags |
+| **Venue context** | Avg runs at ground last 5/15, won-last-game-at-ground flags |
+
+> All features strictly use data from matches **before** the current match date.
+
+---
+
+## Phase 1 Results
+
+**Held-out 2023 season** (trained on 2022, n=445 test matches):
+
+| Model | Accuracy | Log Loss | Brier Score | ROC AUC |
+|---|---|---|---|---|
+| Baseline: Always Team 1 | 48.5% | 0.694 | 0.250 | 0.500 |
+| Baseline: Toss Winner | 50.3% | 0.695 | 0.251 | 0.501 |
+| Baseline: Chasing Team | 51.9% | 0.691 | 0.249 | 0.505 |
+| Baseline: Win-% Heuristic | 52.1% | 0.693 | 0.250 | 0.520 |
+| Logistic Regression | 55.5% | 0.680 | 0.244 | 0.589 |
+| **XGBoost (Optuna-tuned)** | **56.2%** | **0.680** | **0.243** | **0.597** |
+| LightGBM (Optuna-tuned) | 55.9% | 0.682 | 0.244 | 0.593 |
+
+**Walk-Forward CV** (expanding-window `TimeSeriesSplit`, 5 folds across all 948 matches):
+
+| Model | Accuracy | Log Loss | Brier Score | ROC AUC |
+|---|---|---|---|---|
+| Baseline: Always Team 1 | 47.8% | 0.695 | 0.251 | 0.498 |
+| Baseline: Toss Winner | 48.4% | 0.696 | 0.251 | 0.504 |
+| Baseline: Chasing Team | 51.5% | 0.693 | 0.250 | 0.503 |
+| Baseline: Win-% Heuristic | 51.6% | 0.698 | 0.252 | 0.508 |
+| Logistic Regression | 55.2% | 0.681 | 0.244 | 0.593 |
+| **XGBoost (Optuna-tuned)** | **55.6%** | **0.685** | **0.246** | **0.581** |
+| LightGBM (Optuna-tuned) | 54.8% | 0.689 | 0.248 | 0.562 |
+
+> Cricket is inherently noisy. **56% accuracy** with an AUC of 0.597 on a fully causal holdout is a solid result — the baselines (toss winner, chasing team) barely beat a coin flip. The ~5 percentage-point lift from gradient boosting over simple heuristics, combined with honest temporal validation, is exactly what interviewers want to see.
+
+---
+
+## Roadmap (Phases 2–4)
+
+- **Phase 2:** ✅ **Complete** — EDA notebooks, Elo/Glicko ratings, SHAP explainability, SQL feature queries (SQLite), Streamlit dashboard
+- **Phase 3:** ✅ **Complete** — GNN player embeddings (PyTorch Geometric), 1D CNN over match sequences, ensemble stacking, ablation table (`reports/ablation_table.csv`)
+- **Phase 4:** FastAPI deployment, one-page write-up / blog post
+
+---
+
+## Phase 2 Additions
+
+### Elo Rating System (`src/elo.py`)
+- Standard Elo with configurable K-factor and automatic K-tuning via grid search
+- Causal: each match's rating uses only prior results (no leakage)
+- Provides `elo_team1`, `elo_team2`, `elo_diff`, `elo_win_prob_team1` features
+
+### SQL Feature Engineering (`src/sql_features.py`)
+- Demonstrates the same rolling statistics as `src/features.py` in pure SQL
+- CTEs, `UNION ALL`, `GROUP BY + HAVING`, and `WINDOW ... ROWS BETWEEN` patterns
+- Runs on an in-memory SQLite database loaded from project CSVs
+
+### SHAP Explainability (`notebooks/04_shap_explainability.ipynb`)
+- TreeExplainer on the Optuna-tuned XGBoost model
+- Summary (beeswarm), bar (mean |SHAP|), and dependence plots
+- Key insight: **win-percentage ratio** and **runs ratio** dominate predictions
+
+### Streamlit Dashboard (`src/dashboard.py`)
+- Three-tab layout: Model Comparison, Elo Ratings, EDA Highlights
+- Loads pre-generated reports/PNGs — no live model training needed
+- Launch: `streamlit run src/dashboard.py`
+
+### EDA Notebook (`notebooks/03_eda.ipynb`)
+- Toss impact analysis with binomial test
+- Chase-win rate by venue
+- Feature correlations with target
+- Elo rating curves for all active teams
+
+---
+
+## Phase 3 Additions & Ablation Results
+
+- **GNN Player Embeddings (`src/gnn.py`)**: 2-layer PyTorch Geometric `GCNConv` trained on batsman–bowler interactions from match scorecards, mean-pooled per team (`gnn_diff_*`).
+- **1D CNN Sequence Model (`src/cnn_seq.py`)**: `SimpleCNN` (`Conv1d` + `AdaptiveMaxPool1d`) over 15-match chronological windows per team.
+- **Ensemble Stacking (`src/stacking.py`)**: 5-fold `StackingClassifier` combining `XGBClassifier`, `LGBMClassifier`, and scaled `LogisticRegression`.
+- **Ablation Study (`python -m src.ablation` -> `reports/ablation_table.csv`)** on the held-out 2023 season (trained strictly on 2022):
+
+| Configuration | Accuracy | Log Loss | Brier Score | ROC AUC |
+|---|---|---|---|---|
+| 1. Baseline (Tabular) | 51.9% | 0.6857 | 0.2463 | 0.5695 |
+| 2. + Elo Ratings | 56.6% | 0.6816 | 0.2443 | 0.6025 |
+| 3. + GNN Embeddings | 54.6% | 0.6815 | 0.2443 | 0.5859 |
+| 4. + 1D CNN Sequence | 53.7% | 0.6853 | 0.2462 | 0.5703 |
+| **5. Full Stacking Ensemble** | **56.6%** | **0.6761** | **0.2416** | **0.6163** |
+
+> **Key takeaway:** Causal Elo ratings deliver the largest single jump (+4.7% accuracy, +0.033 AUC), while combining tabular features, Elo, GNN embeddings, and 1D CNN predictions via stacking achieves the best log loss (**0.6761**), Brier score (**0.2416**), and ROC AUC (**0.6163**).
+
+### Visual Results
+![Model Comparison](reports/phase1_model_comparison.png)
+![Calibration Curves](reports/calibration_curves.png)
+
+---
+
+## License
+
+MIT
